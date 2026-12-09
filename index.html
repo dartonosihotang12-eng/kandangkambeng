@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitoring Kandang Kambing: suhu, kelembapan, amonia, THI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a1120;--s1:#101a2e;--s2:#16223b;--s3:#1d2c4b;--line:#25365a;--edge:#5a72a6;
+  --ink:#e9eefb;--mut:#9aabcc;
+  --acc:#ff8a3d;--acc-ink:#1b0e04;--ok:#3ecf8e;--warn:#f5b83d;--bad:#ff6170;
+  --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  /* Mono untuk angka: lebar digit tetap, nilai tidak bergeser saat data baru masuk. */
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:6px 2px 16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+h1{margin:0;font-size:clamp(18px,2.2vw,24px);font-weight:800;line-height:1.25}
+header p{margin:4px 0 0;color:var(--mut);font-size:13px}
+.hr{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.clock{font-family:var(--mono);font-size:24px;font-weight:600}
+.conn{display:flex;gap:8px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:600;font-size:13px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--mut)}
+[data-st=ok]>.dot{background:var(--ok)}
+[data-st=warn]>.dot{background:var(--warn)}
+[data-st=bad]>.dot,[data-st=err]>.dot{background:var(--bad)}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.card h2{font-size:14px;color:var(--mut);margin:0 0 10px;font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.status{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:12px;background:var(--s2);border:1px solid var(--line)}
+.status .dot{width:16px;height:16px}
+.status b{display:block;font-size:17px}
+.status span{color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.status[data-st=warn]{border-color:var(--warn)}
+.status[data-st=bad],.status[data-st=err]{border-color:var(--bad)}
+.stale{margin:10px 2px 0;font-size:13px;color:var(--warn)}
+.reads{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.read{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.read .k{font-size:12.5px;color:var(--mut);font-weight:600}
+.read .v{font-family:var(--mono);font-size:32px;font-weight:600;line-height:1.15;margin-top:4px;white-space:nowrap}
+.read .v small{font-size:14px;color:var(--mut);margin-left:3px;font-weight:400}
+.st{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;margin-top:6px;background:var(--s3);color:var(--mut)}
+.st[data-st=ok]{color:var(--ok)}
+.st[data-st=warn]{color:var(--warn)}
+.st[data-st=bad]{color:var(--bad)}
+.read .sub{font-size:12px;color:var(--mut);margin-top:4px}
+section{margin-top:14px}
+.seg{display:inline-flex;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:transparent;padding:0 12px;border-radius:7px;color:var(--mut);font-weight:600;font-size:13px;min-height:44px}
+.seg button:hover{color:var(--ink)}
+.seg button:active{background:var(--s1)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--acc)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ch{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:10px 10px 6px;min-width:0}
+.ch .h{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px}
+.ch .h span{color:var(--mut);font-weight:500;font-family:var(--mono);font-size:12px}
+canvas{width:100%;height:170px;display:block}
+.bottom{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);gap:14px;align-items:start}
+.side{display:grid;min-width:0}
+.btn{border:1px solid var(--edge);background:var(--s2);border-radius:10px;padding:0 14px;font-weight:600;min-height:44px}
+.btn:hover:enabled{border-color:var(--ink)}
+.btn:active:enabled{background:var(--s3)}
+.tbl{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--s3);color:var(--mut);font-weight:700}
+td{font-family:var(--mono)}
+th:first-child,td:first-child,th:last-child,td:last-child{text-align:left}
+td:last-child{font-family:var(--font)}
+.empty{color:var(--mut);font-size:13px;padding:14px 4px;margin:0}
+.ths{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end}
+.fld label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+.fld input{width:100%;background:var(--s2);border:1px solid var(--edge);border-radius:8px;padding:0 10px;min-height:44px;font-family:var(--mono)}
+.note{font-size:12px;color:var(--mut);margin:8px 0 0}
+.logl{list-style:none;margin:0;padding:0;max-height:280px;overflow:auto;font-size:12.5px}
+.logl li{padding:6px 2px;border-bottom:1px solid var(--line);display:flex;gap:10px}
+.logl time{font-family:var(--mono);color:var(--mut);flex:none}
+footer{margin-top:16px;padding:12px 2px;border-top:1px solid var(--line);color:var(--mut);font-size:12.5px}
+footer p{margin:0 0 6px}
+@media (max-width:1060px){.bottom{grid-template-columns:1fr}}
+@media (max-width:860px){.reads{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){
+  .wrap{padding:10px}
+  .charts{grid-template-columns:1fr}
+  .read .v{font-size:26px}
+  .clock{font-size:20px}
+  .ths{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Monitoring Kandang Kambing</h1>
+    <p>Suhu, kelembapan, amonia, dan THI dari ESP32.</p>
+  </div>
+  <div class="hr">
+    <div class="clock" id="clock" aria-label="Jam sekarang"></div>
+    <div class="conn" id="conn" data-st="na" role="status"><span class="dot" aria-hidden="true"></span><span id="connT">Belum tersambung</span></div>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="status" id="status" data-st="na" role="status"><span class="dot" aria-hidden="true"></span><div><b id="statusT"></b><span id="statusD"></span></div></div>
+    <p class="stale" id="stale" hidden></p>
+    <div class="reads">
+      <div class="read" id="r-T"><div class="k">Suhu</div><div class="v"><span class="n">--</span><small>°C</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
+      <div class="read" id="r-RH"><div class="k">Kelembapan</div><div class="v"><span class="n">--</span><small>%RH</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
+      <div class="read" id="r-NH3"><div class="k">Amonia (NH3)</div><div class="v"><span class="n">--</span><small>ppm</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
+      <div class="read" id="r-THI"><div class="k">THI</div><div class="v"><span class="n">--</span></div><span class="st">Belum ada data</span><div class="sub">indeks suhu-kelembapan</div></div>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="hCh">
+    <h2 id="hCh">Grafik
+      <span class="seg" id="winSeg" role="group" aria-label="Rentang grafik"><button type="button" data-v="3600">1 jam</button><button type="button" data-v="21600">6 jam</button><button type="button" data-v="86400">24 jam</button></span></h2>
+    <div class="charts">
+      <div class="ch"><div class="h">Suhu <span>°C</span></div><canvas id="chT" role="img" aria-label="Grafik suhu, angka lengkap ada di tabel data masuk"></canvas></div>
+      <div class="ch"><div class="h">Kelembapan <span>%RH</span></div><canvas id="chRH" role="img" aria-label="Grafik kelembapan, angka lengkap ada di tabel data masuk"></canvas></div>
+      <div class="ch"><div class="h">Amonia <span>ppm</span></div><canvas id="chNH3" role="img" aria-label="Grafik amonia, angka lengkap ada di tabel data masuk"></canvas></div>
+      <div class="ch"><div class="h">THI <span>indeks</span></div><canvas id="chTHI" role="img" aria-label="Grafik THI, angka lengkap ada di tabel data masuk"></canvas></div>
+    </div>
+  </section>
+
+  <div class="bottom">
+    <section class="card" aria-labelledby="hLog">
+      <h2 id="hLog">Data masuk <button class="btn" id="btnCsv" type="button" disabled>Unduh CSV</button></h2>
+      <div class="tbl" id="tblWrap" hidden><table><thead><tr><th>Waktu</th><th>Suhu °C</th><th>RH %</th><th>NH3 ppm</th><th>THI</th><th>Keterangan</th></tr></thead><tbody id="tb"></tbody></table></div>
+      <p class="empty" id="tblEmpty">Belum ada bacaan. Baris muncul di sini begitu ESP32 mengirim data.</p>
+    </section>
+    <div class="side">
+      <section class="card" aria-labelledby="hTh">
+        <h2 id="hTh">Ambang peringatan</h2>
+        <div class="ths">
+          <div class="fld"><label for="thT">Suhu maks (°C)</label><input type="number" id="thT" min="20" max="45" step="0.5"></div>
+          <div class="fld"><label for="thRH">Kelembapan maks (%RH)</label><input type="number" id="thRH" min="40" max="100" step="1"></div>
+          <div class="fld"><label for="thNH3">Amonia maks (ppm)</label><input type="number" id="thNH3" min="5" max="100" step="1"></div>
+        </div>
+        <p class="note">Nilai bawaan 32 °C, 85 %RH, dan 25 ppm adalah asumsi awal. Sesuaikan dengan rujukan laporan. Tersimpan di browser ini.</p>
+      </section>
+      <section class="card" aria-labelledby="hEv">
+        <h2 id="hEv">Log kejadian</h2>
+        <ul class="logl" id="logl"></ul>
+        <p class="empty" id="logEmpty">Belum ada kejadian. Perubahan status dan sambungan dicatat di sini.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <p><b>THI</b> = (1,8T + 32) - (0,55 - 0,0055 RH)(1,8T - 26). Kategori: Normal di bawah 75, Waspada 75 sampai 78, Bahaya 79 sampai 83, Darurat mulai 84 (Livestock Weather Safety Index, umum untuk ternak). Periksa rujukan khusus kambing sebelum dikutip di laporan.</p>
+  <p>Riwayat disimpan di memori halaman selama 24 jam dan hilang saat halaman dimuat ulang.</p>
+</footer>
+</div>
+
+<script>
+// Alamat ESP32 yang membalas JSON {"suhu":29.4,"kelembapan":71,"amonia":8.2}. Kosong = tidak polling.
+const API_URL='';
+const POLL_MS=5000;
+// ponytail: riwayat hanya di memori. Butuh riwayat lintas reload: simpan di server, bukan di sini.
+const KEEP_MS=864e5;
+
+const $=s=>document.querySelector(s);
+const data=[],log=[];
+let win=21600,conn='na',connMsg='',lastRx=0;
+const DEF={T:32,RH:85,NH3:25};
+let TH={...DEF};
+try{TH={...DEF,...JSON.parse(localStorage.getItem('kandang-th'))}}catch{}
+
+const thi=(T,RH)=>T==null||RH==null?null:(1.8*T+32)-(0.55-0.0055*RH)*(1.8*T-26);
+console.assert(Math.abs(thi(30,70)-81.38)<.01&&thi(null,70)===null,'rumus THI');
+const thiCat=v=>v==null?['na','Tidak terbaca']:v<75?['ok','Normal']:v<79?['warn','Waspada']:v<84?['bad','Bahaya']:['bad','Darurat'];
+const cat=(v,max)=>v==null?['na','Tidak terbaca']:v>max?['bad','Di atas ambang']:['ok','Normal'];
+const PAR=[['T','Suhu','°C'],['RH','Kelembapan','%RH'],['NH3','Amonia','ppm'],['THI','THI','']];
+const cats=p=>({T:cat(p.T,TH.T),RH:cat(p.RH,TH.RH),NH3:cat(p.NH3,TH.NH3),THI:thiCat(p.THI)});
+const fmt=v=>v==null?'--':v.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
+const val=(v,u)=>fmt(v)+(u?' '+u:'');
+const hms=t=>new Date(t).toLocaleTimeString('id-ID',{hour12:false});
+// Bacaan dari jaringan tidak dipercaya: selain angka terhingga dianggap sensor tidak terbaca.
+const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+
+function addLog(msg){
+  log.unshift({ts:Date.now(),msg});if(log.length>100)log.pop();
+  $('#logEmpty').hidden=true;
+  $('#logl').replaceChildren(...log.map(e=>{const li=document.createElement('li'),t=document.createElement('time');t.textContent=hms(e.ts);li.append(t,e.msg);return li}));
+}
+function setConn(st,msg=''){
+  if(st!==conn){
+    if(st==='ok')addLog('Tersambung ke ESP32');
+    if(st==='err')addLog('Sambungan ke ESP32 terputus: '+msg);
+  }
+  conn=st;connMsg=msg;render();
+}
+
+// Pintu masuk data. Dipanggil polling di bawah, bisa juga dipanggil dari WebSocket atau MQTT.
+function terima(o){
+  o=o||{};
+  if(conn!=='ok'){addLog('Tersambung ke ESP32');conn='ok'}
+  const p={ts:Date.now(),T:num(o.suhu),RH:num(o.kelembapan),NH3:num(o.amonia)};
+  p.THI=thi(p.T,p.RH);
+  const prev=data.at(-1),c=cats(p),pc=prev&&cats(prev);
+  for(const [k,n,u] of PAR){
+    if(pc&&pc[k][1]===c[k][1])continue;
+    if(c[k][0]==='na')addLog(n+' tidak terbaca');
+    else if(c[k][0]!=='ok')addLog(`${n} ${val(p[k],u)} masuk status ${c[k][1]}`);
+    else if(pc)addLog(n+' kembali normal');
+  }
+  data.push(p);
+  while(data[0].ts<p.ts-KEEP_MS)data.shift();
+  lastRx=p.ts;
+  render();
+}
+
+async function poll(){
+  try{
+    const r=await fetch(API_URL,{cache:'no-store',signal:AbortSignal.timeout(POLL_MS)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    terima(await r.json());
+  }catch(e){setConn('err',e.name==='TimeoutError'?'tidak ada balasan':e.message)}
+}
+
+function render(){
+  const last=data.at(-1),c=last&&cats(last);
+  for(const [k] of PAR){
+    const el=$('#r-'+k),st=el.querySelector('.st');
+    el.querySelector('.n').textContent=fmt(last?last[k]:null);
+    st.textContent=c?c[k][1]:'Belum ada data';st.dataset.st=c?c[k][0]:'na';
+    if(k!=='THI')el.querySelector('.sub').textContent='ambang '+TH[k];
+  }
+  let st='na',t,d;
+  if(last){
+    const out=PAR.filter(([k])=>c[k][0]==='bad'||c[k][0]==='warn');
+    st=out.some(([k])=>c[k][0]==='bad')?'bad':out.length?'warn':'ok';
+    t=st==='bad'?'Kondisi kandang berbahaya':st==='warn'?'Kandang perlu perhatian':'Kondisi kandang aman';
+    d=out.length?out.map(([k,n,u])=>`${n} ${val(last[k],u)}: ${c[k][1]}`).join('. '):'Semua parameter dalam batas.';
+    if(PAR.every(([k])=>c[k][0]==='na')){st='na';t='Sensor tidak terbaca';d='ESP32 mengirim paket tanpa nilai sensor. Periksa kabel sensor.'}
+  }else if(conn==='err'){st='err';t='ESP32 tidak terjangkau';d=`${connMsg}. Periksa daya ESP32 dan jaringan. Mencoba lagi tiap ${POLL_MS/1000} detik.`}
+  else if(conn==='load'){t='Menghubungi ESP32';d='Menunggu bacaan pertama dari '+API_URL}
+  else{t='Belum ada sumber data';d='Isi API_URL di index.html dengan alamat ESP32.'}
+  $('#status').dataset.st=st;$('#statusT').textContent=t;$('#statusD').textContent=d;
+
+  const old=last&&(conn==='err'||Date.now()-lastRx>Math.max(3*POLL_MS,30000));
+  $('#stale').hidden=!old;
+  if(old)$('#stale').textContent=`Tidak ada data baru sejak ${hms(lastRx)}. Angka di atas adalah bacaan terakhir.`;
+  const cs=old?'err':conn;
+  $('#conn').dataset.st=cs;
+  $('#connT').textContent={na:'Belum tersambung',load:'Menghubungkan',ok:'Tersambung',err:'Terputus'}[cs];
+
+  $('#tblWrap').hidden=!last;$('#tblEmpty').hidden=!!last;$('#btnCsv').disabled=!last;
+  $('#tb').replaceChildren(...data.slice(-100).reverse().map(p=>{
+    const tr=document.createElement('tr'),pc=cats(p);
+    const ket=PAR.filter(([k])=>pc[k][0]!=='ok').map(([k,n])=>n+' '+pc[k][1].toLowerCase()).join(', ')||'Normal';
+    for(const v of [hms(p.ts),fmt(p.T),fmt(p.RH),fmt(p.NH3),fmt(p.THI),ket])tr.insertCell().textContent=v;
+    return tr}));
+  for(const [k] of PAR)draw($('#ch'+k),k,k==='THI'?75:TH[k]);
+}
+
+function draw(cv,key,max){
+  const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+  cv.width=r.width*dpr;cv.height=r.height*dpr;
+  const g=cv.getContext('2d'),W=r.width,H=r.height,pl=40,pr=8,pt=10,pb=20;
+  g.scale(dpr,dpr);g.font='11px JetBrains Mono,monospace';g.fillStyle='#9aabcc';
+  const t1=Date.now(),t0=t1-win*1000,pts=data.filter(p=>p.ts>=t0);
+  const vals=pts.map(p=>p[key]).filter(v=>v!=null);
+  if(!vals.length){g.textAlign='center';g.fillText('Belum ada data pada rentang ini',W/2,H/2);return}
+  let lo=Math.min(max,...vals),hi=Math.max(max,...vals);
+  const pad=(hi-lo||1)*.15;lo-=pad;hi+=pad;
+  const x=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  g.textAlign='right';g.textBaseline='middle';g.strokeStyle='#25365a';g.lineWidth=1;
+  for(let i=0;i<3;i++){const v=lo+(hi-lo)*i/2,yy=Math.round(y(v))+.5;g.beginPath();g.moveTo(pl,yy);g.lineTo(W-pr,yy);g.stroke();g.fillText(v.toFixed(1),pl-6,y(v))}
+  g.textBaseline='alphabetic';g.textAlign='left';g.fillText(hms(t0).slice(0,5),pl,H-4);
+  g.textAlign='right';g.fillText('sekarang',W-pr,H-4);
+  g.strokeStyle='#ff6170';g.setLineDash([5,4]);g.beginPath();g.moveTo(pl,y(max));g.lineTo(W-pr,y(max));g.stroke();g.setLineDash([]);
+  g.fillStyle='#ff6170';g.fillText('ambang '+max,W-pr,y(max)-4);
+  g.strokeStyle='#ff8a3d';g.fillStyle='#ff8a3d';g.lineWidth=2;g.lineJoin='round';g.beginPath();
+  let pen=false;
+  for(const p of pts){if(p[key]==null){pen=false;continue}pen?g.lineTo(x(p.ts),y(p[key])):g.moveTo(x(p.ts),y(p[key]));pen=true}
+  g.stroke();
+  const e=pts.findLast(p=>p[key]!=null);g.beginPath();g.arc(x(e.ts),y(e[key]),3,0,7);g.fill();
+}
+
+for(const k of ['T','RH','NH3']){
+  const el=$('#th'+k);el.value=TH[k];
+  el.onchange=()=>{
+    const v=parseFloat(el.value);
+    TH[k]=isNaN(v)?TH[k]:Math.min(+el.max,Math.max(+el.min,v));
+    el.value=TH[k];localStorage.setItem('kandang-th',JSON.stringify(TH));render();
+  };
+}
+document.querySelectorAll('#winSeg button').forEach(b=>{
+  b.setAttribute('aria-pressed',+b.dataset.v===win);
+  b.onclick=()=>{win=+b.dataset.v;document.querySelectorAll('#winSeg button').forEach(o=>o.setAttribute('aria-pressed',o===b));render()};
+});
+$('#btnCsv').onclick=()=>{
+  const rows=['waktu,suhu_c,rh_persen,nh3_ppm,thi',...data.map(p=>[new Date(p.ts).toISOString(),p.T??'',p.RH??'',p.NH3??'',p.THI?.toFixed(2)??''].join(','))];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
+  a.download='kandang-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(a.href);
+};
+addEventListener('resize',render);
+setInterval(()=>{$('#clock').textContent=hms(Date.now());if(data.length)render()},1000);
+$('#clock').textContent=hms(Date.now());
+render();
+if(API_URL){setConn('load');poll();setInterval(poll,POLL_MS)}
+</script>
+</body>
+</html>
