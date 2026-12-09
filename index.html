@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Monitoring Kandang Kambing: suhu, kelembapan, amonia, THI</title>
+<title>Monitoring Kandang Kambing: suhu, kelembapan, gas MQ135, THI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <style>
 :root{
   --bg:#0a1120;--s1:#101a2e;--s2:#16223b;--s3:#1d2c4b;--line:#25365a;--edge:#5a72a6;
@@ -101,7 +102,7 @@ footer p{margin:0 0 6px}
 <header>
   <div>
     <h1>Monitoring Kandang Kambing</h1>
-    <p>Suhu, kelembapan, amonia, dan THI dari ESP32.</p>
+    <p>Suhu, kelembapan, gas MQ135, dan THI dari ESP32.</p>
   </div>
   <div class="hr">
     <div class="clock" id="clock" aria-label="Jam sekarang"></div>
@@ -116,7 +117,7 @@ footer p{margin:0 0 6px}
     <div class="reads">
       <div class="read" id="r-T"><div class="k">Suhu</div><div class="v"><span class="n">--</span><small>°C</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
       <div class="read" id="r-RH"><div class="k">Kelembapan</div><div class="v"><span class="n">--</span><small>%RH</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
-      <div class="read" id="r-NH3"><div class="k">Amonia (NH3)</div><div class="v"><span class="n">--</span><small>ppm</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
+      <div class="read" id="r-NH3"><div class="k">Gas MQ135</div><div class="v"><span class="n">--</span><small>ADC</small></div><span class="st">Belum ada data</span><div class="sub"></div></div>
       <div class="read" id="r-THI"><div class="k">THI</div><div class="v"><span class="n">--</span></div><span class="st">Belum ada data</span><div class="sub">indeks suhu-kelembapan</div></div>
     </div>
   </div>
@@ -127,7 +128,7 @@ footer p{margin:0 0 6px}
     <div class="charts">
       <div class="ch"><div class="h">Suhu <span>°C</span></div><canvas id="chT" role="img" aria-label="Grafik suhu, angka lengkap ada di tabel data masuk"></canvas></div>
       <div class="ch"><div class="h">Kelembapan <span>%RH</span></div><canvas id="chRH" role="img" aria-label="Grafik kelembapan, angka lengkap ada di tabel data masuk"></canvas></div>
-      <div class="ch"><div class="h">Amonia <span>ppm</span></div><canvas id="chNH3" role="img" aria-label="Grafik amonia, angka lengkap ada di tabel data masuk"></canvas></div>
+      <div class="ch"><div class="h">Gas MQ135 <span>ADC 0-4095</span></div><canvas id="chNH3" role="img" aria-label="Grafik gas MQ135, angka lengkap ada di tabel data masuk"></canvas></div>
       <div class="ch"><div class="h">THI <span>indeks</span></div><canvas id="chTHI" role="img" aria-label="Grafik THI, angka lengkap ada di tabel data masuk"></canvas></div>
     </div>
   </section>
@@ -135,7 +136,7 @@ footer p{margin:0 0 6px}
   <div class="bottom">
     <section class="card" aria-labelledby="hLog">
       <h2 id="hLog">Data masuk <button class="btn" id="btnCsv" type="button" disabled>Unduh CSV</button></h2>
-      <div class="tbl" id="tblWrap" hidden><table><thead><tr><th>Waktu</th><th>Suhu °C</th><th>RH %</th><th>NH3 ppm</th><th>THI</th><th>Keterangan</th></tr></thead><tbody id="tb"></tbody></table></div>
+      <div class="tbl" id="tblWrap" hidden><table><thead><tr><th>Waktu</th><th>Suhu °C</th><th>RH %</th><th>MQ135 ADC</th><th>THI</th><th>Keterangan</th></tr></thead><tbody id="tb"></tbody></table></div>
       <p class="empty" id="tblEmpty">Belum ada bacaan. Baris muncul di sini begitu ESP32 mengirim data.</p>
     </section>
     <div class="side">
@@ -144,9 +145,9 @@ footer p{margin:0 0 6px}
         <div class="ths">
           <div class="fld"><label for="thT">Suhu maks (°C)</label><input type="number" id="thT" min="20" max="45" step="0.5"></div>
           <div class="fld"><label for="thRH">Kelembapan maks (%RH)</label><input type="number" id="thRH" min="40" max="100" step="1"></div>
-          <div class="fld"><label for="thNH3">Amonia maks (ppm)</label><input type="number" id="thNH3" min="5" max="100" step="1"></div>
+          <div class="fld"><label for="thNH3">MQ135 maks (ADC)</label><input type="number" id="thNH3" min="0" max="4095" step="50"></div>
         </div>
-        <p class="note">Nilai bawaan 32 °C, 85 %RH, dan 25 ppm adalah asumsi awal. Sesuaikan dengan rujukan laporan. Tersimpan di browser ini.</p>
+        <p class="note">Nilai bawaan 32 °C, 85 %RH, dan ADC 1500 adalah asumsi awal. MQ135 dibaca sebagai nilai ADC mentah (0 sampai 4095), belum dikalibrasi ke ppm amonia. Sesuaikan dengan rujukan laporan. Tersimpan di browser ini.</p>
       </section>
       <section class="card" aria-labelledby="hEv">
         <h2 id="hEv">Log kejadian</h2>
@@ -164,8 +165,10 @@ footer p{margin:0 0 6px}
 </div>
 
 <script>
-// Alamat ESP32 yang membalas JSON {"suhu":29.4,"kelembapan":71,"amonia":8.2}. Kosong = tidak polling.
-const API_URL='';
+// ESP32 mengirim JSON {"suhu":29.4,"kelembapan":71.0,"mq135":812} ke broker MQTT tiap 5 detik; halaman ini berlangganan topik yang sama.
+// MQTT_TOPIC harus sama persis dengan mqttTopik di sketch Arduino.
+const MQTT_URL='wss://broker.hivemq.com:8884/mqtt';
+const MQTT_TOPIC='kandang-darto-8k3vq7mz/data';
 const POLL_MS=5000;
 // ponytail: riwayat hanya di memori. Butuh riwayat lintas reload: simpan di server, bukan di sini.
 const KEEP_MS=864e5;
@@ -173,7 +176,7 @@ const KEEP_MS=864e5;
 const $=s=>document.querySelector(s);
 const data=[],log=[];
 let win=21600,conn='na',connMsg='',lastRx=0;
-const DEF={T:32,RH:85,NH3:25};
+const DEF={T:32,RH:85,NH3:1500};
 let TH={...DEF};
 try{TH={...DEF,...JSON.parse(localStorage.getItem('kandang-th'))}}catch{}
 
@@ -181,7 +184,7 @@ const thi=(T,RH)=>T==null||RH==null?null:(1.8*T+32)-(0.55-0.0055*RH)*(1.8*T-26);
 console.assert(Math.abs(thi(30,70)-81.38)<.01&&thi(null,70)===null,'rumus THI');
 const thiCat=v=>v==null?['na','Tidak terbaca']:v<75?['ok','Normal']:v<79?['warn','Waspada']:v<84?['bad','Bahaya']:['bad','Darurat'];
 const cat=(v,max)=>v==null?['na','Tidak terbaca']:v>max?['bad','Di atas ambang']:['ok','Normal'];
-const PAR=[['T','Suhu','°C'],['RH','Kelembapan','%RH'],['NH3','Amonia','ppm'],['THI','THI','']];
+const PAR=[['T','Suhu','°C'],['RH','Kelembapan','%RH'],['NH3','Gas MQ135','ADC'],['THI','THI','']];
 const cats=p=>({T:cat(p.T,TH.T),RH:cat(p.RH,TH.RH),NH3:cat(p.NH3,TH.NH3),THI:thiCat(p.THI)});
 const fmt=v=>v==null?'--':v.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
 const val=(v,u)=>fmt(v)+(u?' '+u:'');
@@ -197,7 +200,7 @@ function addLog(msg){
 function setConn(st,msg=''){
   if(st!==conn){
     if(st==='ok')addLog('Tersambung ke ESP32');
-    if(st==='err')addLog('Sambungan ke ESP32 terputus: '+msg);
+    if(st==='err')addLog('Sambungan terputus: '+msg);
   }
   conn=st;connMsg=msg;render();
 }
@@ -206,7 +209,7 @@ function setConn(st,msg=''){
 function terima(o){
   o=o||{};
   if(conn!=='ok'){addLog('Tersambung ke ESP32');conn='ok'}
-  const p={ts:Date.now(),T:num(o.suhu),RH:num(o.kelembapan),NH3:num(o.amonia)};
+  const p={ts:Date.now(),T:num(o.suhu),RH:num(o.kelembapan),NH3:num(o.mq135)};
   p.THI=thi(p.T,p.RH);
   const prev=data.at(-1),c=cats(p),pc=prev&&cats(prev);
   for(const [k,n,u] of PAR){
@@ -219,14 +222,6 @@ function terima(o){
   while(data[0].ts<p.ts-KEEP_MS)data.shift();
   lastRx=p.ts;
   render();
-}
-
-async function poll(){
-  try{
-    const r=await fetch(API_URL,{cache:'no-store',signal:AbortSignal.timeout(POLL_MS)});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    terima(await r.json());
-  }catch(e){setConn('err',e.name==='TimeoutError'?'tidak ada balasan':e.message)}
 }
 
 function render(){
@@ -244,9 +239,9 @@ function render(){
     t=st==='bad'?'Kondisi kandang berbahaya':st==='warn'?'Kandang perlu perhatian':'Kondisi kandang aman';
     d=out.length?out.map(([k,n,u])=>`${n} ${val(last[k],u)}: ${c[k][1]}`).join('. '):'Semua parameter dalam batas.';
     if(PAR.every(([k])=>c[k][0]==='na')){st='na';t='Sensor tidak terbaca';d='ESP32 mengirim paket tanpa nilai sensor. Periksa kabel sensor.'}
-  }else if(conn==='err'){st='err';t='ESP32 tidak terjangkau';d=`${connMsg}. Periksa daya ESP32 dan jaringan. Mencoba lagi tiap ${POLL_MS/1000} detik.`}
-  else if(conn==='load'){t='Menghubungi ESP32';d='Menunggu bacaan pertama dari '+API_URL}
-  else{t='Belum ada sumber data';d='Isi API_URL di index.html dengan alamat ESP32.'}
+  }else if(conn==='err'){st='err';t='Sambungan data terputus';d=`${connMsg}. Periksa internet di perangkat ini. Menyambung ulang otomatis.`}
+  else if(conn==='load'){t='Menghubungi ESP32';d='Menunggu bacaan pertama. Jika lebih dari 10 detik, periksa daya dan WiFi ESP32.'}
+  else{t='Belum ada sumber data';d='Menunggu sambungan.'}
   $('#status').dataset.st=st;$('#statusT').textContent=t;$('#statusD').textContent=d;
 
   const old=last&&(conn==='err'||Date.now()-lastRx>Math.max(3*POLL_MS,30000));
@@ -302,7 +297,7 @@ document.querySelectorAll('#winSeg button').forEach(b=>{
   b.onclick=()=>{win=+b.dataset.v;document.querySelectorAll('#winSeg button').forEach(o=>o.setAttribute('aria-pressed',o===b));render()};
 });
 $('#btnCsv').onclick=()=>{
-  const rows=['waktu,suhu_c,rh_persen,nh3_ppm,thi',...data.map(p=>[new Date(p.ts).toISOString(),p.T??'',p.RH??'',p.NH3??'',p.THI?.toFixed(2)??''].join(','))];
+  const rows=['waktu,suhu_c,rh_persen,mq135_adc,thi',...data.map(p=>[new Date(p.ts).toISOString(),p.T??'',p.RH??'',p.NH3??'',p.THI?.toFixed(2)??''].join(','))];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
   a.download='kandang-'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(a.href);
 };
@@ -310,7 +305,13 @@ addEventListener('resize',render);
 setInterval(()=>{$('#clock').textContent=hms(Date.now());if(data.length)render()},1000);
 $('#clock').textContent=hms(Date.now());
 render();
-if(API_URL){setConn('load');poll();setInterval(poll,POLL_MS)}
+if(typeof mqtt==='undefined')setConn('err','pustaka MQTT gagal dimuat');
+else{
+  const mc=mqtt.connect(MQTT_URL,{reconnectPeriod:5000});
+  mc.on('connect',()=>{mc.subscribe(MQTT_TOPIC);if(conn!=='ok')setConn('load')});
+  mc.on('message',(t,m)=>{try{terima(JSON.parse(m.toString()))}catch{}});
+  mc.on('close',()=>{if(conn!=='err')setConn('err','broker MQTT tidak terjangkau')});
+}
 </script>
 </body>
 </html>
